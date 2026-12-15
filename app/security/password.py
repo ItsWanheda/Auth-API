@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
+from argon2.low_level import Type
 
-# Tuned for interactive login on modern hardware.
-# t=3, m=64MiB, p=4 ≈ 100ms per hash on a 4-core server.
 _hasher = PasswordHasher(
-    time_cost=3, memory_cost=65536, parallelism=4,
-    hash_len=32, salt_len=16, type=2,
+    time_cost=3,
+    memory_cost=65536,
+    parallelism=4,
+    hash_len=32,
+    salt_len=16,
+    type=Type.ID,
 )
 
 
