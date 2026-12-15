@@ -40,6 +40,8 @@ async def get_current_user(
         raise AuthenticationError("User not found")
     if not user.is_active:
         raise AuthenticationError("User is inactive")
+    if payload.get("ver", 0) != user.token_version:
+        raise AuthenticationError("Session has been revoked", details={"reason": "token_revoked"})
     return user
 
 
@@ -55,6 +57,7 @@ async def get_current_verified_user(
     user: Annotated[User, Depends(get_current_active_user)],
 ) -> User:
     if not user.is_verified:
-        raise AuthenticationError("Email not verified",
-                                  details={"reason": "email_unverified"})
+        raise AuthenticationError(
+            "Email not verified", details={"reason": "email_unverified"}
+        )
     return user
