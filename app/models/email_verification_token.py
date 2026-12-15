@@ -20,7 +20,6 @@ class EmailVerificationToken(BaseModel):
     __tablename__ = "email_verification_tokens"
     __table_args__ = (
         Index("ix_email_verification_tokens_user_id", "user_id"),
-        Index("ix_email_verification_tokens_token_hash", "token_hash"),
         Index("ix_email_verification_tokens_expires_at", "expires_at"),
     )
 
