@@ -11,7 +11,7 @@ from app.core.logging import get_logger
 from app.models.user import User
 from app.repositories.user import UserRepository
 from app.schemas.user import UserUpdate
-from app.security.password import hash_password, verify_and_upgrade_password
+from app.security.password import hash_password, verify_password
 
 logger = get_logger(__name__)
 
@@ -66,7 +66,7 @@ class UserService:
             if existing and existing.id != user.id:
                 raise ConflictError("Email already in use", details={"field": "email"})
             updates["email"] = new_email
-            updates["is_verified"] = False  # re-verify on email change
+            updates["is_verified"] = False
 
         if not updates:
             return user
@@ -76,12 +76,11 @@ class UserService:
         return updated
 
     async def change_password(self, user: User, *, current: str, new: str) -> None:
-        ok, upgraded = verify_and_upgrade_password(current, user.hashed_password)
-        if not ok:
+        if not verify_password(current, user.hashed_password):
             raise ValidationError("Current password is incorrect",
                                   details={"field": "current_password"})
 
-        user.hashed_password = upgraded or hash_password(new)
+        user.hashed_password = hash_password(new)
         self.session.add(user)
         await self.session.flush()
         logger.info("Password changed", user_id=str(user.id))
