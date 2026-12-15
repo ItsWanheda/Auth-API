@@ -10,19 +10,9 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
 
 from app.config.settings import settings
-
-
-class Base(DeclarativeBase):
-    """Declarative base for all ORM models.
-
-    Includes a naming convention so Alembic-generated constraints and
-    indexes have predictable, deterministic names.
-    """
-
-    pass
+from app.models.base import Base
 
 
 def create_engine() -> AsyncEngine:
@@ -50,10 +40,11 @@ AsyncSessionLocal: async_sessionmaker[AsyncSession] = async_sessionmaker(
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """FastAPI dependency that yields a session and handles rollback/close."""
+    """Yield a session, commit successful requests, and roll back failures."""
     async with AsyncSessionLocal() as session:
         try:
             yield session
+            await session.commit()
         except Exception:
             await session.rollback()
             raise
