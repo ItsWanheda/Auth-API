@@ -20,7 +20,6 @@ class PasswordResetToken(BaseModel):
     __tablename__ = "password_reset_tokens"
     __table_args__ = (
         Index("ix_password_reset_tokens_user_id", "user_id"),
-        Index("ix_password_reset_tokens_token_hash", "token_hash"),
         Index("ix_password_reset_tokens_expires_at", "expires_at"),
     )
 
