@@ -3,15 +3,15 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: authapi
+      POSTGRES_USER: ${POSTGRES_USER:-authapi}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-authapi}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d authapi"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-authapi} -d ${POSTGRES_DB:-authapi}"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -24,8 +24,8 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/authapi
-      DATABASE_URL_SYNC: postgresql+psycopg2://postgres:postgres@db:5432/authapi
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-authapi}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-authapi}
+      DATABASE_URL_SYNC: postgresql+psycopg2://${POSTGRES_USER:-authapi}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-authapi}
     ports:
       - "8000:8000"
     command: >
