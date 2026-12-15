@@ -1,13 +1,11 @@
 """User-related schemas."""
-from pydantic import field_validator
+
 from __future__ import annotations
 
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
-
-from app.utils.validators import validate_username
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class UserPublic(BaseModel):
@@ -42,10 +40,5 @@ class UserUpdate(BaseModel):
 
     @field_validator("full_name")
     @classmethod
-    def _strip(cls, v: str | None) -> str | None:
-        return v.strip() if v else None
-
-    @field_validator("full_name")
-    @classmethod
-    def _strip(cls, v: str | None) -> str | None:
-        return v.strip() if v else None
+    def _strip(cls, value: str | None) -> str | None:
+        return value.strip() if value else None
