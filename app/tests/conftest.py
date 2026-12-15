@@ -2,18 +2,19 @@
 
 from __future__ import annotations
 
-import asyncio
 import os
-from typing import AsyncGenerator, Iterator
+from typing import AsyncGenerator
 
-import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 # Override env BEFORE importing app modules.
 os.environ["APP_ENV"] = "test"
 os.environ["SECRET_KEY"] = "test-secret-key-32-chars-minimum-1234"
+os.environ["RATE_LIMIT_PER_MINUTE"] = "1000"
+os.environ["RATE_LIMIT_LOGIN_PER_MINUTE"] = "1000"
+os.environ["RATE_LIMIT_REGISTER_PER_MINUTE"] = "1000"
 os.environ.setdefault(
     "DATABASE_URL",
     "postgresql+asyncpg://postgres:postgres@localhost:5432/authapi_test",
@@ -28,13 +29,6 @@ get_settings.cache_clear()  # reload with test env
 
 from app.core.database import Base  # noqa: E402
 from app.main import app  # noqa: E402
-
-
-@pytest.fixture(scope="session")
-def event_loop() -> Iterator[asyncio.AbstractEventLoop]:
-    loop = asyncio.new_event_loop()
-    yield loop
-    loop.close()
 
 
 @pytest_asyncio.fixture(scope="session", autouse=True)
