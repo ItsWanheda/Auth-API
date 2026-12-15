@@ -6,10 +6,8 @@ from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config.settings import settings
 from app.core.exceptions import AuthenticationError, NotFoundError
 from app.core.logging import get_logger
-from app.models.password_reset_token import PasswordResetToken
 from app.models.user import User
 from app.repositories.token import (
     EmailVerificationTokenRepository, PasswordResetTokenRepository,
@@ -35,17 +33,16 @@ class AuthService:
     async def authenticate(self, *, identifier: str, password: str,
                            user_agent: str | None = None,
                            ip_address: str | None = None) -> tuple[User, "TokenResponse"]:  # noqa
-        from app.schemas.auth import TokenResponse  # local import to avoid cycle
+        from app.schemas.auth import TokenResponse
+        from app.security.password import verify_password
+
         user = await self.user_repo.get_by_identifier(identifier)
-        # Generic error message — never reveal which field is wrong.
         invalid = AuthenticationError("Invalid credentials")
 
         if not user or not user.is_active:
             logger.info("Login failed: unknown/inactive user", identifier=identifier)
             raise invalid
 
-        # Constant-time-ish check, then re-verify even if missing.
-        from app.security.password import verify_password
         if not verify_password(password, user.hashed_password):
             logger.info("Login failed: bad password", user_id=str(user.id))
             raise invalid
@@ -60,28 +57,14 @@ class AuthService:
         logger.info("User logged in", user_id=str(user.id))
         return user, tokens
 
-    # ------------------------------------------------------------------
-    # Password recovery
-    # ------------------------------------------------------------------
-
     async def request_password_reset(self, email: str) -> tuple[str, str, datetime] | None:
-        """Return (raw_token, email, expires_at) or None if user doesn't exist.
-
-        Always returns 200 to the client; email service decides whether to send.
-        """
+        """Return (raw_token, email, expires_at) or None if user doesn't exist."""
         user = await self.user_repo.get_by_email(email)
         if not user or not user.is_active:
             logger.info("Password reset requested for unknown email", email=email)
             return None
 
         raw, digest, expires_at = create_password_reset_token(user.id)
-        await self.password_reset_repo.create({
-            "user_id": user.id,
-            "token_hash": digest,
-            "expires_at": expires_at,
-            "used": False,
-        })
-        # Invalidate any outstanding reset tokens for this user.
         await self.password_reset_repo.invalidate_all_for_user(user.id)
         await self.password_reset_repo.create({
             "user_id": user.id,
@@ -105,13 +88,8 @@ class AuthService:
         user.hashed_password = hash_password(new_password)
         self.session.add(user)
         await self.password_reset_repo.mark_used(record.id)
-        # Force re-login on all devices.
         await self.token_service.revoke_all_for_user(user.id)
         logger.info("Password reset successful", user_id=str(user.id))
-
-    # ------------------------------------------------------------------
-    # Email verification
-    # ------------------------------------------------------------------
 
     async def issue_email_verification(self, user: User) -> tuple[str, datetime]:
         raw, digest, expires_at = create_email_verification_token(user.id)
