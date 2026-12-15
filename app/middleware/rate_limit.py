@@ -1,22 +1,18 @@
 """Simple in-memory token-bucket rate limiter.
 
-Production note: replace the in-memory store with Redis (e.g. via
-`slowapi` or `aiocache`) when running more than one worker.
+Replace the in-memory store with Redis when running multiple workers or instances.
 """
 
 from __future__ import annotations
 
 import asyncio
 import time
-from collections import defaultdict
-from collections.abc import MutableMapping
 
 from fastapi import Request
-from fastapi.responses import ORJSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config.settings import settings
-from app.core.exceptions import _build_response  # noqa: SLF001  (internal helper)
+from app.core.exceptions import _build_response  # noqa: SLF001
 
 
 class _Bucket:
@@ -28,20 +24,17 @@ class _Bucket:
 
 
 class RateLimitMiddleware(BaseHTTPMiddleware):
-    """Per-IP sliding-window limiter with path-based buckets."""
+    """Per-client token-bucket limiter with path-based buckets."""
 
     def __init__(self, app, default_per_min: int | None = None) -> None:
         super().__init__(app)
         self.default_per_min = default_per_min or settings.RATE_LIMIT_PER_MINUTE
-        self.buckets: MutableMapping[str, _Bucket] = defaultdict(
-            lambda: _Bucket(self.default_per_min))
+        self.buckets: dict[str, _Bucket] = {}
         self._lock = asyncio.Lock()
 
     @staticmethod
     def _client_key(request: Request) -> str:
-        fwd = request.headers.get("x-forwarded-for")
-        if fwd:
-            return fwd.split(",").strip()
+        # Never trust X-Forwarded-For without an explicit trusted-proxy configuration.
         return request.client.host if request.client else "unknown"
 
     def _capacity_for(self, path: str) -> int:
@@ -52,7 +45,9 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         return self.default_per_min
 
     async def dispatch(self, request: Request, call_next):
-        if not settings.RATE_LIMIT_ENABLED or request.url.path in {"/health", "/docs", "/openapi.json"}:
+        if not settings.RATE_LIMIT_ENABLED or request.url.path in {
+            "/health", "/health/ready", "/docs", "/openapi.json"
+        }:
             return await call_next(request)
 
         key = f"{self._client_key(request)}:{request.url.path}"
@@ -60,14 +55,18 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
         now = time.monotonic()
 
         async with self._lock:
-            bucket = self.buckets[key]
+            bucket = self.buckets.get(key)
+            if bucket is None:
+                bucket = self.buckets[key] = _Bucket(capacity)
+
             elapsed = now - bucket.last_refill
             bucket.tokens = min(capacity, bucket.tokens + elapsed * (capacity / 60.0))
             bucket.last_refill = now
             if bucket.tokens < 1:
                 retry_after = int((1 - bucket.tokens) * 60 / capacity) + 1
                 return _build_response(
-                    status_code=429, error_code="RATE_LIMIT_EXCEEDED",
+                    status_code=429,
+                    error_code="RATE_LIMIT_EXCEEDED",
                     message="Too many requests",
                     details={"retry_after_seconds": retry_after},
                 )
