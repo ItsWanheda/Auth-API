@@ -1,6 +1,6 @@
 # 🔐 Auth API
 
-### Production-ready authentication service built with FastAPI, PostgreSQL, and JWT
+### FastAPI authentication service built with PostgreSQL and JWT
 
 ![Python](https://img.shields.io/badge/Python-3.13%2B-3776AB?style=for-the-badge\&logo=python\&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Modern_API-009688?style=for-the-badge\&logo=fastapi\&logoColor=white)
@@ -9,7 +9,7 @@
 ![Docker](https://img.shields.io/badge/Docker-Supported-2496ED?style=for-the-badge\&logo=docker\&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-F5C518?style=for-the-badge)
 
-> A secure, scalable authentication REST API designed with modern backend engineering and security practices.
+> An authentication REST API built with FastAPI, PostgreSQL, SQLAlchemy, JWT, and Argon2.
 
 **Auth API** provides a complete identity and authentication backend for modern applications, including JWT authentication, refresh-token rotation, password security, email verification, password recovery, session management, and a clean layered architecture.
 
@@ -132,13 +132,7 @@ Security is a first-class concern throughout the application.
 
 ## 📧 Email & Account Recovery
 
-The authentication system supports:
-
-* Email verification
-* Verification tokens
-* Password reset requests
-* Password reset tokens
-* Secure account recovery workflows
+The authentication system includes verification and password-reset token workflows. The current email provider is a **console logger**: it records message content in the API logs instead of delivering real email. Configure and test a production email provider before relying on verification or password recovery in a live deployment.
 
 ---
 
@@ -403,10 +397,10 @@ Auth API supports:
 * Expiration
 * Logout invalidation
 
-Recommended lifetime:
+Default lifetime (configurable with `REFRESH_TOKEN_EXPIRE_DAYS`):
 
 ```text
-30 days
+7 days
 ```
 
 ### Refresh Flow
@@ -437,22 +431,22 @@ New Refresh Token
 
 | Method | Endpoint                | Description            |
 | :----: | ----------------------- | ---------------------- |
-| `POST` | `/auth/register`        | Create a new account   |
-| `POST` | `/auth/login`           | Authenticate user      |
-| `POST` | `/auth/refresh`         | Refresh access token   |
-| `POST` | `/auth/logout`          | Logout current session |
-| `POST` | `/auth/logout-all`      | Logout all sessions    |
-| `POST` | `/auth/verify-email`    | Verify email address   |
-| `POST` | `/auth/forgot-password` | Request password reset |
-| `POST` | `/auth/reset-password`  | Reset password         |
+| `POST` | `/api/v1/auth/register`        | Create a new account   |
+| `POST` | `/api/v1/auth/login`           | Authenticate user      |
+| `POST` | `/api/v1/auth/refresh`         | Refresh access token   |
+| `POST` | `/api/v1/auth/logout`          | Logout current session |
+| `POST` | `/api/v1/auth/logout-all`      | Logout all sessions    |
+| `POST` | `/api/v1/auth/verify-email`    | Verify email address   |
+| `POST` | `/api/v1/auth/forgot-password` | Request password reset |
+| `POST` | `/api/v1/auth/reset-password`  | Reset password         |
 
 ## User
 
 |  Method | Endpoint          | Description      |
 | :-----: | ----------------- | ---------------- |
-|  `GET`  | `/users/me`       | Get current user |
-| `PATCH` | `/users/me`       | Update profile   |
-| `PATCH` | `/users/password` | Change password  |
+|  `GET`  | `/api/v1/users/me`       | Get current user |
+| `PATCH` | `/api/v1/users/me`       | Update profile   |
+| `PATCH` | `/api/v1/users/password` | Change password  |
 
 ## System
 
@@ -513,11 +507,7 @@ pip install -r requirements.txt
 
 ## 4. Configure Environment
 
-Create your environment file:
-
-```bash
-cp .env.example .env
-```
+Copy `.env.example` to `.env`, then set a unique `SECRET_KEY` (at least 32 characters) and the correct database connection values. The application requires both `DATABASE_URL` (async SQLAlchemy) and `DATABASE_URL_SYNC` (Alembic migrations).
 
 Windows PowerShell:
 
@@ -525,23 +515,15 @@ Windows PowerShell:
 Copy-Item .env.example .env
 ```
 
-Example configuration:
+Linux/macOS:
 
-```env
-DATABASE_URL=postgresql://user:password@localhost/authdb
-
-JWT_SECRET_KEY=change_this_in_production
-
-ACCESS_TOKEN_EXPIRE_MINUTES=15
-REFRESH_TOKEN_EXPIRE_DAYS=30
-
-SMTP_HOST=smtp.example.com
-SMTP_PORT=587
-SMTP_USERNAME=
-SMTP_PASSWORD=
+```bash
+cp .env.example .env
 ```
 
-> 🔒 Never commit `.env` or production secrets to version control.
+The included example is configured for the Docker Compose database. For a manually installed PostgreSQL instance, change the database host, username, password, and database name to match that instance.
+
+> Never commit `.env` or production secrets to version control. The current email service logs verification/reset messages; the `SMTP_*` variables shown in older examples are not implemented configuration.
 
 ---
 
@@ -579,7 +561,7 @@ http://localhost:8000
 
 # 📚 API Documentation
 
-FastAPI automatically generates interactive API documentation.
+FastAPI generates interactive API documentation at `/docs` and `/redoc` when `APP_ENV` is not `production`. These endpoints are disabled in production.
 
 ### Swagger UI
 
@@ -597,29 +579,38 @@ http://localhost:8000/redoc
 
 # 🐳 Docker
 
-Build the containers:
+The recommended local setup runs the API and PostgreSQL together with Docker Compose. See [the Docker deployment guide](docs/DEPLOYMENT.md) for environment configuration, startup, health checks, troubleshooting, and production deployment notes.
 
-```bash
-docker compose build
+Quick start:
+
+```powershell
+Copy-Item .env.example .env
 ```
 
-Start the development environment:
+Edit `.env`: set a unique `SECRET_KEY` and replace `POSTGRES_PASSWORD` with a strong URL-safe password (letters, numbers, `-`, and `_` are suitable). Then run:
 
 ```bash
-docker compose up
+docker compose config --quiet
+docker compose up --build -d
+docker compose ps
 ```
 
-Run in detached mode:
+Check the API:
 
-```bash
-docker compose up -d
+```powershell
+Invoke-RestMethod http://localhost:8000/health
 ```
 
-Stop the environment:
+The API is available at `http://localhost:8000`; the PostgreSQL host port is bound to `127.0.0.1` only. Compose waits for PostgreSQL to become healthy and applies Alembic migrations before starting the API.
+
+Useful commands:
 
 ```bash
+docker compose logs -f api
 docker compose down
 ```
+
+`docker compose down` preserves the database volume. `docker compose down -v` deletes it and permanently removes the stored database data.
 
 ---
 
@@ -723,6 +714,8 @@ Finally, open a Pull Request.
 ---
 
 # 🔒 Security
+
+The included Compose configuration is suitable as a local starting point, not a complete public production deployment. Before exposing the API publicly, use HTTPS behind a reverse proxy, set `APP_ENV=production`, `DEBUG=false`, `COOKIE_SECURE=true`, and exact `CORS_ORIGINS`; configure trusted host restrictions and a real email provider. The in-memory rate limiter is process-local, so multi-worker or multi-instance deployments need a shared rate-limit store (for example Redis). Keep PostgreSQL private and back up its volume.
 
 If you discover a security vulnerability, please **do not open a public issue with sensitive details**.
 
